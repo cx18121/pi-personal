@@ -630,6 +630,7 @@ function looksLikePath(value: string): boolean {
 }
 
 function resolveExtensionPath(extension: string, cwd: string): string {
+  if (extension.startsWith("builtin:")) return extension;
   if (looksLikePath(extension)) {
     const expanded = expandHome(extension);
     const resolved = path.isAbsolute(expanded) ? expanded : path.resolve(cwd, expanded);

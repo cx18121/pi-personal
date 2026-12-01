@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, McpServerConfig } from "@earendil-works/pi-coding-agent";
 import { getMcpToolExposure, validateMcpServerConfig } from "../node_modules/@earendil-works/pi-coding-agent/dist/core/mcp-servers.js";
 import registerMcp from "../extensions/core-mcp.ts";
+import registerExaMcp, { exaMcpServerConfig } from "../extensions/exa-mcp.ts";
 
 function registrations(pencilInstalled = true) {
 	const executableExists = spyOn(fs, "existsSync").mockReturnValue(pencilInstalled);
@@ -63,13 +64,19 @@ describe("native MCP configuration", () => {
 		expect(getMcpToolExposure(servers.get("slack")!, "slack_read_thread")).toBe("deferred");
 	});
 
-	test("preserves the Exa allowlist and timeout units", () => {
+	test("preserves the Exa allowlist, direct research tools, and timeout units", () => {
 		const config = registrations().get("exa")!;
-		for (const tool of ["web_search_exa", "web_fetch_exa", "web_search_advanced_exa", "agent_run"]) {
-			expect(getMcpToolExposure(config, tool)).toBe("deferred");
+		for (const tool of ["web_search_exa", "web_search_advanced_exa", "agent_run", "agent_run_status"]) {
+			expect(getMcpToolExposure(config, tool)).toBe("direct");
 		}
+		expect(getMcpToolExposure(config, "web_fetch_exa")).toBe("deferred");
 		expect(getMcpToolExposure(config, "new_unapproved_tool")).toBe("hidden");
 		expect(config.timeout).toBe(480);
+
+		const standalone = new Map<string, McpServerConfig>();
+		registerExaMcp({ registerMcpServer: (name, cfg) => standalone.set(name, cfg) } as ExtensionAPI);
+		expect([...standalone.keys()]).toEqual(["exa"]);
+		expect(standalone.get("exa")).toEqual(exaMcpServerConfig);
 	});
 
 	test("preserves OAuth scope and the registered Slack callback", () => {

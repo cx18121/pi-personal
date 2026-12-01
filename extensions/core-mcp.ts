@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { exaMcpServerConfig } from "./exa-mcp.js";
 
 const mutatingBetterStackTools = [
 	"create_*",
@@ -60,20 +61,7 @@ export default function (pi: ExtensionAPI) {
 			url: "https://mcp.linear.app/mcp",
 			exposure: "deferred",
 		},
-		exa: {
-			url: "https://mcp.exa.ai/mcp?tools=web_search_exa,web_fetch_exa,web_search_advanced_exa,agent_run",
-			headers: {
-				"x-api-key": "!/usr/bin/security find-generic-password -a charliexue -s pi-web-access-exa -w",
-			},
-			timeout: 480,
-			exposure: "hidden",
-			toolExposure: {
-				web_search_exa: "deferred",
-				web_fetch_exa: "deferred",
-				web_search_advanced_exa: "deferred",
-				agent_run: "deferred",
-			},
-		},
+		exa: exaMcpServerConfig,
 		betterstack: {
 			url: "https://mcp.betterstack.com",
 			oauth: { scope: "read" },

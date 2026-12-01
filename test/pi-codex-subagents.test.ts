@@ -84,9 +84,9 @@ describe("vendored pi-codex-subagents core helpers", () => {
     const merged = resolveMergedExtensionPaths({
       defaults: [defExt],
       optionalDefaults: [optPresent, optMissing, defExt],
-      template: [tplExt, defExt],
+      template: ["builtin:mcp", "builtin:tool-search", tplExt, defExt],
     }, root);
-    expect(merged.extensionPaths).toEqual([defExt, tplExt, optPresent]);
+    expect(merged.extensionPaths).toEqual([defExt, "builtin:mcp", "builtin:tool-search", tplExt, optPresent]);
     expect(() => resolveMergedExtensionPaths({ template: [join(root, "missing.ts")] }, root)).toThrow("Extension path not found");
   });
 

@@ -51,7 +51,6 @@
       "./modules/cxstack/extensions/autonomy.ts",
       "./modules/cxstack/extensions/audit.ts",
       "./modules/cxstack/extensions/handoff.ts",
-      "./extensions/effort.ts",
       "./extensions/fast-mode.ts",
       "./extensions/inline-skills.ts",
       "./extensions/notify.ts",

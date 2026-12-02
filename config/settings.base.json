@@ -2,7 +2,7 @@
   "theme": "dark",
   "defaultTools": ["-grep", "-find", "+tool_search"],
   "extensions": ["-builtin:codemode"],
-  "defaultThinkingLevel": "high",
+  "defaultThinkingLevel": "medium",
   "enabledModels": [
     "openai-codex/gpt-6-sol",
     "openai-codex/gpt-6-luna",

@@ -105,13 +105,40 @@ describe("process-watchdog", () => {
 		h.watchdog.checkStalls();
 		expect(h.messages).toHaveLength(1);
 
-		// New output resets silence and alert schedule
 		h.emit("processes:output_changed", { id: proc.id, appendedText: [{ text: "web container ready" }] });
 		h.advance(4 * 60_000 + 1_000);
 		h.watchdog.checkStalls();
+		expect(h.messages).toHaveLength(1);
+
+		const quietNote = h.handlers.get("tool_result")?.({
+			toolName: "process",
+			isError: false,
+			input: { action: "output", id: proc.id },
+			content: [{ type: "text", text: "stdout: web container ready" }],
+		});
+		expect(quietNote.content.at(-1).text).not.toContain("likely stalled or wedged");
+
+		h.advance(4 * 60_000);
+		h.watchdog.checkStalls();
 		expect(h.messages).toHaveLength(2);
 
-		// Process ends: cleaned up
+		h.advance(11 * 60_000);
+		h.watchdog.checkStalls();
+		expect(h.messages).toHaveLength(2);
+
+		h.advance(60_000);
+		h.watchdog.checkStalls();
+		expect(h.messages).toHaveLength(3);
+
+		h.emit("processes:output_changed", { id: proc.id, appendedText: [{ text: "still running" }] });
+		h.advance(15 * 60_000);
+		h.watchdog.checkStalls();
+		expect(h.messages).toHaveLength(3);
+
+		h.advance(60_000);
+		h.watchdog.checkStalls();
+		expect(h.messages).toHaveLength(4);
+
 		h.emit("processes:ended", { id: proc.id });
 		expect(h.watchdog.tracked.size).toBe(0);
 	});

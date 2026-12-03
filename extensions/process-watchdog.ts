@@ -25,6 +25,7 @@ export interface TrackedProcess {
 	lastLine: string;
 	watchStall: boolean;
 	alertsSent: number;
+	backoffMultiplier: number;
 }
 
 export function formatDuration(ms: number): string {
@@ -49,7 +50,7 @@ export function formatProcessTimingNote(tracked: TrackedProcess, now: number, st
 	const running = formatDuration(now - tracked.startTime);
 	const silentMs = Math.max(0, now - tracked.lastOutputAt);
 	const silent = formatDuration(silentMs);
-	const warning = tracked.watchStall && silentMs >= stallHintMs
+	const warning = tracked.watchStall && silentMs >= stallHintMs * tracked.backoffMultiplier
 		? " — no new output; likely stalled or wedged, inspect why instead of waiting"
 		: "";
 	return `[process timing: ${tracked.name} (${tracked.id}) running ${running}, silent ${silent} since last output${warning}]`;
@@ -92,8 +93,9 @@ export default function registerProcessWatchdog(pi: ExtensionAPI, options: Watch
 		const now = nowFn();
 		for (const item of tracked.values()) {
 			if (!item.watchStall) continue;
-			const nextThreshold = thresholds[item.alertsSent];
-			if (nextThreshold === undefined) continue;
+			const baseThreshold = thresholds[item.alertsSent];
+			if (baseThreshold === undefined) continue;
+			const nextThreshold = baseThreshold * item.backoffMultiplier;
 			const silentMs = now - item.lastOutputAt;
 			if (silentMs < nextThreshold) continue;
 			item.alertsSent += 1;
@@ -135,6 +137,7 @@ export default function registerProcessWatchdog(pi: ExtensionAPI, options: Watch
 			lastLine: "",
 			watchStall: shouldWatchProcessForStall(info.command ?? "", onSuccess),
 			alertsSent: 0,
+			backoffMultiplier: 1,
 		});
 		ensureTicker();
 	};
@@ -180,6 +183,9 @@ export default function registerProcessWatchdog(pi: ExtensionAPI, options: Watch
 		const hasBytes = Array.isArray(appendedText) && appendedText.some((entry) => typeof entry?.text === "string" && entry.text.trim().length > 0);
 		if (!hasBytes) return;
 		item.lastOutputAt = nowFn();
+		if (item.alertsSent > 0) {
+			item.backoffMultiplier *= 2;
+		}
 		item.alertsSent = 0;
 		for (let i = appendedText!.length - 1; i >= 0; i--) {
 			const raw = appendedText![i]?.text;

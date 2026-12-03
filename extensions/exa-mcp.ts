@@ -10,8 +10,8 @@ export const exaMcpServerConfig = {
 	toolExposure: {
 		web_search_exa: "direct",
 		web_search_advanced_exa: "direct",
-		agent_run: "direct",
-		agent_run_status: "direct",
+		agent_run: "deferred",
+		agent_run_status: "deferred",
 		web_fetch_exa: "deferred",
 	},
 } satisfies McpServerConfig;

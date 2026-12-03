@@ -64,12 +64,14 @@ describe("native MCP configuration", () => {
 		expect(getMcpToolExposure(servers.get("slack")!, "slack_read_thread")).toBe("deferred");
 	});
 
-	test("preserves the Exa allowlist, direct research tools, and timeout units", () => {
+	test("preserves the Exa allowlist, direct search tools, deferred agent tools, and timeout units", () => {
 		const config = registrations().get("exa")!;
-		for (const tool of ["web_search_exa", "web_search_advanced_exa", "agent_run", "agent_run_status"]) {
+		for (const tool of ["web_search_exa", "web_search_advanced_exa"]) {
 			expect(getMcpToolExposure(config, tool)).toBe("direct");
 		}
-		expect(getMcpToolExposure(config, "web_fetch_exa")).toBe("deferred");
+		for (const tool of ["agent_run", "agent_run_status", "web_fetch_exa"]) {
+			expect(getMcpToolExposure(config, tool)).toBe("deferred");
+		}
 		expect(getMcpToolExposure(config, "new_unapproved_tool")).toBe("hidden");
 		expect(config.timeout).toBe(480);
 

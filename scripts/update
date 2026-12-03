@@ -13,6 +13,4 @@ esac
 pi update --extensions --approve
 node "$root/scripts/patch-extension-peers.mjs"
 pi update --models
-npm --prefix "$root" test
-npm --prefix "$root" run typecheck
 "$root/scripts/check-setup" "$profile"

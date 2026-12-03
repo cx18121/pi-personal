@@ -64,8 +64,10 @@ test("maintenance runs explicit upgrades then checks; bootstrap contains no exte
   mkdirSync(bin);
   const log = join(h.home, "commands");
   mkdirSync(join(h.home, ".pi/agent"), { recursive: true });
+  mkdirSync(join(h.home, ".claude"), { recursive: true });
   symlinkSync(join(root, "modules/cxstack/AGENTS.md"), join(h.home, ".pi/agent/AGENTS.md"));
-  for (const command of ["pi", "npm"]) writeFileSync(join(bin, command), `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 0.99.1; exit 0; fi\nprintf '%s\\n' '${command} '"$*" >> "$COMMAND_LOG"\n`, { mode: 0o755 });
+  symlinkSync(join(root, "modules/cxstack/AGENTS.md"), join(h.home, ".claude/CLAUDE.md"));
+  writeFileSync(join(bin, "pi"), `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 0.99.1; exit 0; fi\nprintf '%s\\n' 'pi '"$*" >> "$COMMAND_LOG"\n`, { mode: 0o755 });
   const result = spawnSync("bash", ["scripts/update", "macos"], {
     cwd: root, env: { ...process.env, HOME: h.home, PATH: `${bin}:${process.env.PATH}`, COMMAND_LOG: log }, encoding: "utf8",
   });
@@ -73,6 +75,5 @@ test("maintenance runs explicit upgrades then checks; bootstrap contains no exte
   const calls = readFileSync(log, "utf8");
   expect(calls).toContain("update --extensions --approve");
   expect(calls).toContain("update --models");
-  expect(calls).toContain("run typecheck");
   expect(readFileSync(join(root, "scripts/bootstrap"), "utf8")).not.toContain("pi update");
 });

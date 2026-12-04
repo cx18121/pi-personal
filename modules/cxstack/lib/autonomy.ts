@@ -7,7 +7,7 @@ export type Level = (typeof LEVELS)[number];
 
 export const LEVEL_SUMMARY: Record<Level, string> = {
 	ask: "commit and push only when asked",
-	commit: "commit verified work without asking",
+	commit: "commit completed, verified tasks without asking",
 	push: "also push feature branches and open draft PRs",
 	main: "also push the default branch (personal projects)",
 };
@@ -70,7 +70,7 @@ export function writeLevel(file: string, key: string, level: Level) {
 /** One stable prompt line. It changes only when the setting does, so the prompt cache holds. */
 export function autonomyLine(repository: Repository, level: Level) {
 	const where = `Autonomy for ${repository.label}: ${level}.`;
-	const commit = "Commit each verified, coherent piece of work without asking, using commit-style.";
+	const commit = "Commit without asking only when a requested task is complete and verified, using commit-style. Leave work uncommitted during intermediate steps or active iteration.";
 	switch (level) {
 		case "ask": return `${where} Commit or push only when I ask.`;
 		case "commit": return `${where} ${commit} Push only when I ask.`;

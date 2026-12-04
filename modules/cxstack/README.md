@@ -13,7 +13,7 @@ Conditional workflows live in skills instead: `independent-review` for adversari
 `/autonomy [ask|commit|push|main]` sets my standing permission for the current repository.
 
 - `ask` (default): commit and push only when asked.
-- `commit`: commit each verified piece of work without asking.
+- `commit`: commit completed, verified tasks without asking.
 - `push`: also push feature branches and open draft pull requests.
 - `main`: also push the default branch. Meant for personal projects.
 

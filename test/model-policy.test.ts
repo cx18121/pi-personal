@@ -233,3 +233,192 @@ test("mid-session quota outages quarantine the failing provider for child spawns
   expect(event.systemPromptOptions.sections.model_policy).toContain("Session-quarantined providers: anthropic");
   expect(event.systemPromptOptions.sections.model_policy).toContain("Allowed scoped child choices: openai-codex/primary.");
 });
+
+describe("per-main-model subagent pairs and /subagents command", () => {
+  test("validates cxModels.subagents and updates settings.json atomically", async () => {
+    const { updateSubagentSettings, readModelPolicy } = await import("../lib/model-settings.mjs");
+    const { mkdtempSync, readFileSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+
+    expect(parseModelPolicy({
+      subagents: {
+        default: { default: "session", reviewer: "claude-code/opus" },
+        "google-vertex/gemini-4-neon": { explorer: "google-vertex/gemini-4-neon" },
+      },
+    }).subagents).toEqual({
+      default: { default: "session", reviewer: "claude-code/opus" },
+      "google-vertex/gemini-4-neon": { explorer: "google-vertex/gemini-4-neon" },
+    });
+    expect(() => parseModelPolicy({ subagents: { "bad-key": { default: "session" } } })).toThrow("provider/model");
+    expect(() => parseModelPolicy({ subagents: { default: { "bad/slot": "session" } } })).toThrow("slot name");
+    expect(() => parseModelPolicy({ subagents: { default: { explorer: "bare" } } })).toThrow("provider/model");
+
+    const file = join(mkdtempSync(join(tmpdir(), "subagent-settings-")), "settings.json");
+    writeFileSync(file, JSON.stringify({ theme: "dark", cxModels: { disabledProviders: ["anthropic"] } }));
+    updateSubagentSettings(file, "google-vertex/gemini-4-neon", { explorer: "google-vertex/gemini-4-neon", reviewer: "claude-code/opus" });
+    expect(readModelPolicy(file).subagents?.["google-vertex/gemini-4-neon"]).toEqual({
+      explorer: "google-vertex/gemini-4-neon",
+      reviewer: "claude-code/opus",
+    });
+    expect(JSON.parse(readFileSync(file, "utf8")).theme).toBe("dark");
+    updateSubagentSettings(file, "google-vertex/gemini-4-neon", { explorer: null, reviewer: null });
+    expect(readModelPolicy(file).subagents).toBeUndefined();
+  });
+
+  test("auto-fills omitted spawn_agent model from active pair and preserves explicit model arguments", () => {
+    const gemini = { provider: "google-vertex", id: "gemini-4-neon" };
+    const opus = { provider: "claude-code", id: "claude-opus-5-5" };
+    const sol = { provider: "openai-codex", id: "gpt-6.2-sol" };
+    const ctx = {
+      model: gemini,
+      hasUI: true,
+      scopedModels: [gemini, opus, sol].map((model) => ({ model })),
+      ui: { notify: () => {} },
+      sessionManager: { getEntries: () => [], getBranch: () => [] },
+    };
+    const handlers = new Map();
+    const policy = {
+      disabledProviders: ["anthropic"],
+      subagents: {
+        "google-vertex/gemini-4-neon": { default: "session", reviewer: "claude-code/claude-opus-5-5" },
+        "claude-code/claude-opus-5-5": { default: "session", reviewer: "openai-codex/gpt-6.2-sol" },
+      },
+    };
+    extension({ on: (name, handler) => handlers.set(name, handler), appendEntry: () => {} } as never, () => policy);
+
+    const explorerInput: Record<string, unknown> = { task_name: "exp", agent_type: "explorer" };
+    expect(handlers.get("tool_call")({ toolName: "spawn_agent", input: explorerInput }, ctx)).toBeUndefined();
+    expect(explorerInput.model).toBe("google-vertex/gemini-4-neon");
+
+    const reviewerInput: Record<string, unknown> = { task_name: "rev", agent_type: "reviewer" };
+    expect(handlers.get("tool_call")({ toolName: "spawn_agent", input: reviewerInput }, ctx)).toBeUndefined();
+    expect(reviewerInput.model).toBe("claude-code/claude-opus-5-5");
+
+    const explicitInput: Record<string, unknown> = { task_name: "adhoc", agent_type: "reviewer", model: "openai-codex/gpt-6.2-sol" };
+    expect(handlers.get("tool_call")({ toolName: "spawn_agent", input: explicitInput }, ctx)).toBeUndefined();
+    expect(explicitInput.model).toBe("openai-codex/gpt-6.2-sol");
+
+    ctx.model = opus;
+    const switchedReviewer: Record<string, unknown> = { task_name: "rev2", agent_type: "reviewer" };
+    expect(handlers.get("tool_call")({ toolName: "spawn_agent", input: switchedReviewer }, ctx)).toBeUndefined();
+    expect(switchedReviewer.model).toBe("openai-codex/gpt-6.2-sol");
+  });
+
+  test("/subagent-models panel cycles overrides, persists across resume, saves to settings.json, and resets", async () => {
+    const { readModelPolicy } = await import("../lib/model-settings.mjs");
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+
+    const file = join(mkdtempSync(join(tmpdir(), "subagents-cmd-")), "settings.json");
+    writeFileSync(file, JSON.stringify({ cxModels: { disabledProviders: ["anthropic"] } }));
+
+    const gemini = { provider: "google-vertex", id: "gemini-4-neon" };
+    const opus = { provider: "claude-code", id: "claude-opus-5-5" };
+    const sol = { provider: "openai-codex", id: "gpt-6.2-sol" };
+    const entries: Array<{ type: string; customType: string; data: unknown }> = [];
+    const handlers = new Map();
+    const commands = new Map();
+    let activeKeys: string[] = [];
+
+    const ctx = {
+      model: gemini,
+      hasUI: true,
+      scopedModels: [gemini, opus, sol].map((model) => ({ model })),
+      ui: {
+        notify: () => {},
+        custom: async (factory: (tui: unknown, theme: unknown, kb: unknown, done: (v: unknown) => void) => { render: (w: number) => string[]; handleInput: (d: string) => void }) => {
+          const theme = { fg: (_c: string, s: string) => s, bold: (s: string) => s };
+          let finished = false;
+          const component = factory({ requestRender: () => {} }, theme, {}, () => { finished = true; });
+          component.render(100);
+          for (const key of activeKeys) {
+            if (finished) break;
+            component.handleInput(key);
+            component.render(100);
+          }
+        },
+      },
+      sessionManager: { getEntries: () => entries, getBranch: () => entries },
+    };
+
+    const mockPi = {
+      on: (name: string, handler: unknown) => handlers.set(name, handler),
+      registerCommand: (name: string, spec: unknown) => commands.set(name, spec),
+      appendEntry: (customType: string, data: unknown) => entries.push({ type: "custom", customType, data }),
+    };
+
+    extension(mockPi as never, () => readModelPolicy(file), async () => {}, file);
+    const cmd = commands.get("subagent-models");
+    expect(cmd).toBeDefined();
+
+    // Move down 3 slots (default -> explorer -> researcher -> reviewer), cycle twice (session -> gemini -> opus), close
+    activeKeys = ["j", "j", "j", " ", " ", "q"];
+    await cmd.handler("", ctx);
+
+    const input: Record<string, unknown> = { task_name: "rev", agent_type: "reviewer" };
+    expect(handlers.get("tool_call")({ toolName: "spawn_agent", input }, ctx)).toBeUndefined();
+    expect(input.model).toBe("claude-code/claude-opus-5-5");
+
+    const promptEvent = { systemPrompt: "base", systemPromptOptions: { sections: {} as Record<string, string> } };
+    handlers.get("before_agent_start")(promptEvent, ctx);
+    expect(promptEvent.systemPromptOptions.sections.model_policy).toContain("reviewer=claude-code/claude-opus-5-5 [session override]");
+
+    // Resume restores session override
+    handlers.get("session_start")({}, ctx);
+    const resumedInput: Record<string, unknown> = { task_name: "rev2", agent_type: "reviewer" };
+    expect(handlers.get("tool_call")({ toolName: "spawn_agent", input: resumedInput }, ctx)).toBeUndefined();
+    expect(resumedInput.model).toBe("claude-code/claude-opus-5-5");
+
+    // Save defaults with 's'
+    activeKeys = ["s", "q"];
+    await cmd.handler("", ctx);
+    expect(readModelPolicy(file).subagents?.["google-vertex/gemini-4-neon"]?.reviewer).toBe("claude-code/claude-opus-5-5");
+
+    // Temp override explorer then reset with 'r'
+    activeKeys = ["j", " ", "r", "q"];
+    await cmd.handler("", ctx);
+    const afterReset: Record<string, unknown> = { task_name: "rev3", agent_type: "reviewer" };
+    expect(handlers.get("tool_call")({ toolName: "spawn_agent", input: afterReset }, ctx)).toBeUndefined();
+    expect(afterReset.model).toBe("claude-code/claude-opus-5-5");
+
+    // Tab to edit another main model (opus) directly and verify saved pair
+    activeKeys = ["\t", "j", "j", "j", " ", " ", " ", "q"];
+    await cmd.handler("", ctx);
+    expect(readModelPolicy(file).subagents?.["claude-code/claude-opus-5-5"]?.reviewer).toBe("openai-codex/gpt-6.2-sol");
+
+    // Backspace on active model's saved reviewer removes it from settings.json
+    activeKeys = ["j", "j", "j", "\x7f", "q"];
+    await cmd.handler("", ctx);
+    expect(readModelPolicy(file).subagents?.["google-vertex/gemini-4-neon"]?.reviewer).toBeUndefined();
+  });
+
+  test("default policy reader loads cxModels.subagents directly without stale module dependency", async () => {
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const file = join(mkdtempSync(join(tmpdir(), "subagents-direct-")), "settings.json");
+    writeFileSync(file, JSON.stringify({
+      cxModels: {
+        disabledProviders: ["anthropic"],
+        overrides: { review: ["claude-code/claude-opus-5-5"] },
+        subagents: { "google-vertex/gemini-4-neon": { default: "session", explorer: "google-vertex/gemini-4-neon" } },
+      },
+    }));
+    const gemini = { provider: "google-vertex", id: "gemini-4-neon" };
+    const opus = { provider: "claude-code", id: "claude-opus-5-5" };
+    const ctx = {
+      model: gemini,
+      hasUI: true,
+      scopedModels: [gemini, opus].map((model) => ({ model })),
+      ui: { notify: () => {} },
+      sessionManager: { getEntries: () => [], getBranch: () => [] },
+    };
+    const handlers = new Map();
+    extension({ on: (name, handler) => handlers.set(name, handler), appendEntry: () => {} } as never, undefined, async () => {}, file);
+    const input: Record<string, unknown> = { task_name: "exp", agent_type: "explorer" };
+    expect(handlers.get("tool_call")({ toolName: "spawn_agent", input }, ctx)).toBeUndefined();
+    expect(input.model).toBe("google-vertex/gemini-4-neon");
+  });
+});

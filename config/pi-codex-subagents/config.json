@@ -1,7 +1,7 @@
 {
   "modelsFromEnabledModels": true,
   "retentionDays": 7,
-  "maxConcurrency": 6,
+  "maxConcurrency": 12,
   "maxTransientRetries": 1,
   "shortcut": "ctrl+shift+a",
   "defaults": {

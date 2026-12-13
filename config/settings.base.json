@@ -1,7 +1,6 @@
 {
   "theme": "dark",
   "defaultTools": ["-grep", "-find", "+tool_search"],
-  "extensions": ["-builtin:codemode"],
   "defaultThinkingLevel": "medium",
   "enabledModels": [
     "openai-codex/gpt-6-sol",

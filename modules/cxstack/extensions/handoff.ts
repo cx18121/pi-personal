@@ -287,9 +287,11 @@ export default function (pi: ExtensionAPI, handoffDir = join(getAgentDir(), "han
 				if (!body) {
 					throw new Error("Handoff content must not be empty.");
 				}
+				const facts = await repositoryFacts(pi.exec.bind(pi), ctx.cwd);
+				const document = `${body}\n\n## Repository facts\n\n\`\`\`text\n${facts}\n\`\`\`\n`;
 				mkdirSync(handoffDir, { recursive: true });
 				const file = join(handoffDir, `${new Date().toISOString().replace(/[:.]/g, "-")}.md`);
-				writeFileSync(file, `${body}\n`, { encoding: "utf8", flag: "wx" });
+				writeFileSync(file, document, { encoding: "utf8", flag: "wx" });
 
 				const focus = params.focus?.trim() ?? "";
 				const autoStart = params.auto_start === true;

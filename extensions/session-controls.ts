@@ -41,14 +41,6 @@ function shellQuote(value: string): string {
 	return `'${value.replace(/'/g, `'"'"'`)}'`;
 }
 
-export function cleanSessionName(raw: string): string {
-	const cleaned = raw.replace(/\s+/g, " ").trim();
-	if (!cleaned) {
-		throw new Error("Session name must not be empty.");
-	}
-	return cleaned.length > 120 ? cleaned.slice(0, 120).trimEnd() : cleaned;
-}
-
 export function deriveTabLabel(label?: string, prompt?: string, targetDir?: string): string | undefined {
 	const explicit = label?.replace(/\s+/g, " ").trim();
 	if (explicit) return truncateLabel(explicit);
@@ -319,29 +311,6 @@ export default function registerSessionControls(pi: ExtensionAPI) {
 			expandPromptTemplates: true,
 		});
 	});
-
-	pi.registerTool(
-		defineTool({
-			name: "rename_session",
-			label: "Rename Session",
-			description: "Set or update the display name of the current Pi session shown in /resume and the terminal title.",
-			promptSnippet: "Rename the current Pi session when requested or when the session's focus changes",
-			parameters: Type.Object({
-				name: Type.String({
-					description: "New display name for the current session.",
-				}),
-			}),
-			async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-				const previousName = ctx.sessionManager.getSessionName();
-				const name = cleanSessionName(params.name);
-				pi.setSessionName(name);
-				return {
-					content: [{ type: "text" as const, text: `Renamed session to "${name}".` }],
-					details: { previousName, name },
-				};
-			},
-		}),
-	);
 
 	if (process.env.HERDR_ENV === "1") {
 		pi.registerTool(

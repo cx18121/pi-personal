@@ -26,9 +26,3 @@ The current agent, which holds the full context and a warm prompt cache, writes 
 ## `/audit [days]`
 
 A script reads sessions since the last audit (or the last 30 days) and writes `metrics.json` and digest batches to `~/.pi/agent/cxstack/audits/<time>/`. Metrics catch regressions that transcript reading misses: warm cache miss rate, provider errors and hangs, interruptions split into resends and others, subagent spawns and failures, turn durations, correction phrases, and the fixed prompt size. The model then compares metrics with the previous audit, gives each digest batch to a reviewer with [`resources/audit-review.md`](resources/audit-review.md) to judge each session's goal, path, detour, and outcome, and proposes ranked changes with their owners. It waits for my selection before changing anything.
-
-## Tests
-
-```sh
-bun test ./modules/cxstack/test
-```

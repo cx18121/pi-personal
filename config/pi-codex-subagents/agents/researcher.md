@@ -2,7 +2,7 @@
 name: researcher
 description: Read-only external docs and web researcher with Exa MCP, primary-source citations, and freshness dates.
 thinking: medium
-extensions: builtin:mcp, builtin:tool-search, pi-web-access, ~/Projects/personal/pi-personal/extensions/exa-mcp.ts
+extensions: builtin:mcp, builtin:tool-search, ~/Projects/personal/pi-personal/extensions/exa-mcp.ts
 skills: research, read-the-damn-docs
 hint: Give the concrete question, any installed version or local context, and what decision the research will inform.
 ---

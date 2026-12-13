@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -68,10 +67,6 @@ export default function (pi: ExtensionAPI) {
 			exposure: "deferred",
 			toolExposure: Object.fromEntries(mutatingBetterStackTools.map((name) => [name, "hidden" as const])),
 		},
-		ecotone: {
-			url: "https://docs.ecotone.tech/~gitbook/mcp",
-			exposure: "deferred",
-		},
 		clickhouse: {
 			command: "/usr/bin/python3",
 			args: [
@@ -99,11 +94,6 @@ export default function (pi: ExtensionAPI) {
 			url: "https://mcp.context7.com/mcp/oauth",
 			exposure: "deferred",
 		},
-		pencil: {
-			command: "/Applications/Pen.app/Contents/Resources/app.asar.unpacked/out/mcp-server-darwin-arm64",
-			args: ["--app", "desktop"],
-			exposure: "deferred",
-		},
 		slack: {
 			url: "https://mcp.slack.com/mcp",
 			oauth: {
@@ -126,14 +116,9 @@ export default function (pi: ExtensionAPI) {
 			},
 			exposure: "deferred",
 		},
-		circleback: {
-			url: "https://app.circleback.ai/api/mcp",
-			exposure: "deferred",
-		},
 	} satisfies Record<string, Parameters<ExtensionAPI["registerMcpServer"]>[1]>;
 
 	for (const [name, config] of Object.entries(servers)) {
-		if (name === "pencil" && !existsSync(servers.pencil.command)) continue;
 		pi.registerMcpServer(name, config);
 	}
 }

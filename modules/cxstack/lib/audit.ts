@@ -4,6 +4,14 @@
 
 type Json = Record<string, any>;
 
+export type FixedPromptStats = {
+	totalChars: number;
+	sectionsChars: number;
+	toolSchemaChars: number;
+	registeredTools: string[];
+	autoSkills: string[];
+};
+
 export type Turn = {
 	at: number;
 	gap?: number;
@@ -12,6 +20,9 @@ export type Turn = {
 	end: number;
 	calls: number;
 	tools: Record<string, number>;
+	toolErrorByName: Record<string, number>;
+	skills: string[];
+	provider?: string;
 	aborted: boolean;
 	toolErrors: number;
 	firstPrompt?: { input: number; cached: number };
@@ -19,7 +30,15 @@ export type Turn = {
 	cost: number;
 };
 
-export type Session = { id: string; cwd: string; compactions: number; turns: Turn[] };
+export type Session = { id: string; cwd: string; provider: string; compactions: number; turns: Turn[] };
+
+export type ProviderMetrics = {
+	sessions: number;
+	turns: number;
+	costUsd: number;
+	compactions: number;
+	warmCacheMissRate: number;
+};
 
 export type Metrics = {
 	since: string;
@@ -35,10 +54,22 @@ export type Metrics = {
 	subagents: { spawns: number; spawnsPerHundredTurns: number; failures: Record<string, number> };
 	turnSeconds: { median: number; p90: number; overTenMinutes: number };
 	corrections: Record<string, number>;
+	toolUsage: Record<string, number>;
 	toolErrors: Record<string, number>;
+	unusedTools?: string[];
+	skillUsage: Record<string, number>;
+	unusedAutoSkills?: string[];
+	providers: Record<string, ProviderMetrics>;
 	longSessions: number;
 	maxCompactions: number;
 	fixedPromptChars?: number;
+	fixedPrompt?: {
+		totalChars: number;
+		sectionsChars: number;
+		toolSchemaChars: number;
+		registeredTools: number;
+		autoSkills: number;
+	};
 };
 
 // Phrases Charlie uses when the agent missed. Counts are a trend signal, not a verdict.
@@ -80,9 +111,49 @@ function summarizeSubagentError(body: string): string {
 	return raw.trim().slice(0, 100);
 }
 
+const INLINE_SKILL_RE = /<skill name="([^"]+)"/g;
+const SKILL_PATH_RE = /\/([^/\s"']+)\/SKILL\.md\b/;
+const SYSTEM_SKILL_RE = /<skill>\s*<name>([^<]+)<\/name>/g;
+
+export function extractFixedPromptFromMessage(message: Json): FixedPromptStats | undefined {
+	if (!message || message.role !== "system") return undefined;
+	const sectionsObj = message.sections ?? {};
+	const sections = Object.values(sectionsObj).filter((value): value is string => typeof value === "string");
+	const sectionsChars = sections.reduce((sum, value) => sum + value.length, 0);
+	const toolsAdded = Array.isArray(message.toolsAdded) ? message.toolsAdded : [];
+	const toolSchemaChars = JSON.stringify(toolsAdded).length;
+	const registeredTools = toolsAdded
+		.map((tool: Json) => (typeof tool?.name === "string" ? tool.name : ""))
+		.filter(Boolean);
+	const skillsSection = typeof sectionsObj.skills === "string" ? sectionsObj.skills : "";
+	const autoSkills = [...skillsSection.matchAll(SYSTEM_SKILL_RE)].map((match) => match[1]!.trim()).filter(Boolean);
+	return {
+		totalChars: sectionsChars + toolSchemaChars,
+		sectionsChars,
+		toolSchemaChars,
+		registeredTools,
+		autoSkills,
+	};
+}
+
+export function extractFixedPrompt(lines: string[]): FixedPromptStats | undefined {
+	for (const line of lines) {
+		if (!line.includes('"role":"system"') && !line.includes('"role": "system"')) continue;
+		try {
+			const entry = JSON.parse(line) as Json;
+			if (entry.type === "message") {
+				const stats = extractFixedPromptFromMessage(entry.message);
+				if (stats) return stats;
+			}
+		} catch { continue; }
+	}
+	return undefined;
+}
+
 export function parseSession(lines: string[], since: number, seen: Set<string>): Session | undefined {
 	let header: Json | undefined;
 	let compactions = 0;
+	let provider = "unknown";
 	let current: Turn | undefined;
 	let lastAssistant: number | undefined;
 	const turns: Turn[] = [];
@@ -90,6 +161,7 @@ export function parseSession(lines: string[], since: number, seen: Set<string>):
 		let entry: Json;
 		try { entry = JSON.parse(line); } catch { continue; }
 		if (entry.type === "session") { header = entry; continue; }
+		if (entry.type === "model_change" && typeof entry.provider === "string") { provider = entry.provider; continue; }
 		if (entry.type === "compaction") { compactions++; continue; }
 		// Forks repeat their parent's entries. Count each entry once across the audit.
 		const key = `${entry.id}:${entry.timestamp}`;
@@ -110,11 +182,28 @@ export function parseSession(lines: string[], since: number, seen: Set<string>):
 		if (message.role === "user") {
 			const text = textOf(message.content).trim();
 			if (!text || at < since) { current = undefined; continue; }
-			current = { at, gap: lastAssistant === undefined ? undefined : (at - lastAssistant) / 1000, text, final: "", end: at, calls: 0, tools: {}, aborted: false, toolErrors: 0, subagentFailures: [], cost: 0 };
+			const inlineSkills = [...text.matchAll(INLINE_SKILL_RE)].map((match) => match[1]!.trim()).filter(Boolean);
+			current = {
+				at,
+				gap: lastAssistant === undefined ? undefined : (at - lastAssistant) / 1000,
+				text,
+				final: "",
+				end: at,
+				calls: 0,
+				tools: {},
+				toolErrorByName: {},
+				skills: inlineSkills,
+				aborted: false,
+				toolErrors: 0,
+				subagentFailures: [],
+				cost: 0,
+			};
 			turns.push(current);
 		} else if (message.role === "assistant") {
 			lastAssistant = at;
+			if (typeof message.provider === "string" && message.provider) provider = message.provider;
 			if (!current) continue;
+			current.provider = provider;
 			const usage = message.usage ?? {};
 			current.calls++;
 			current.end = at;
@@ -122,15 +211,24 @@ export function parseSession(lines: string[], since: number, seen: Set<string>):
 			current.firstPrompt ??= { input: (usage.input ?? 0) + (usage.cacheWrite ?? 0), cached: usage.cacheRead ?? 0 };
 			if (message.stopReason === "aborted" || message.stopReason === "error") current.aborted = true;
 			for (const part of message.content ?? []) {
-				if (part.type === "toolCall") current.tools[part.name] = (current.tools[part.name] ?? 0) + 1;
+				if (part.type === "toolCall") {
+					current.tools[part.name] = (current.tools[part.name] ?? 0) + 1;
+					if (part.name === "read") {
+						const path = typeof part.arguments?.path === "string" ? part.arguments.path : "";
+						const skillMatch = path.match(SKILL_PATH_RE);
+						if (skillMatch?.[1]) current.skills.push(skillMatch[1]);
+					}
+				}
 				if (part.type === "text" && part.text?.trim()) current.final = part.text;
 			}
 		} else if (message.role === "toolResult" && message.isError && current) {
 			current.toolErrors++;
+			const toolName = typeof message.toolName === "string" && message.toolName ? message.toolName : "unknown";
+			current.toolErrorByName[toolName] = (current.toolErrorByName[toolName] ?? 0) + 1;
 		}
 	}
 	if (!header || turns.length === 0) return undefined;
-	return { id: String(header.id ?? "").slice(-8), cwd: String(header.cwd ?? ""), compactions, turns };
+	return { id: String(header.id ?? "").slice(-8), cwd: String(header.cwd ?? ""), provider, compactions, turns };
 }
 
 /** Error and hang counts need every assistant entry, including those outside a user turn. */
@@ -160,30 +258,81 @@ const quantile = (values: number[], q: number) => {
 	return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
 };
 
-export function computeMetrics(sessions: Session[], failures: { errors: number; hangs: number }, since: number, until: number, fixedPromptChars?: number): Metrics {
+const sortDesc = (record: Record<string, number>) =>
+	Object.fromEntries(Object.entries(record).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
+
+export function computeMetrics(
+	sessions: Session[],
+	failures: { errors: number; hangs: number },
+	since: number,
+	until: number,
+	fixedPrompt?: FixedPromptStats,
+): Metrics {
 	const turns = sessions.flatMap((session) => session.turns);
-	// A follow-up within five minutes should reuse the provider cache.
-	const warm = turns.filter((turn) => turn.gap !== undefined && turn.gap < 300 && turn.firstPrompt && turn.firstPrompt.input + turn.firstPrompt.cached > 20_000);
+	const isWarm = (turn: Turn) => turn.gap !== undefined && turn.gap < 300 && turn.firstPrompt && turn.firstPrompt.input + turn.firstPrompt.cached > 20_000;
+	const warm = turns.filter(isWarm);
 	const missed = warm.filter((turn) => turn.firstPrompt!.cached < turn.firstPrompt!.input);
 	let resent = 0;
 	let interrupted = 0;
+	const skillUsageRaw: Record<string, number> = {};
+	const providerAccum: Record<string, { sessions: number; turns: number; cost: number; compactions: number; warm: number; missed: number }> = {};
+
 	for (const session of sessions) {
+		const sessionSkills = new Set<string>();
+		const p = providerAccum[session.provider] ??= { sessions: 0, turns: 0, cost: 0, compactions: 0, warm: 0, missed: 0 };
+		p.sessions++;
+		p.compactions += session.compactions;
+
 		session.turns.forEach((turn, index) => {
+			p.turns++;
+			p.cost += turn.cost;
+			if (isWarm(turn)) {
+				p.warm++;
+				if (turn.firstPrompt!.cached < turn.firstPrompt!.input) p.missed++;
+			}
+			for (const skill of turn.skills) sessionSkills.add(skill);
 			if (!turn.aborted) return;
 			interrupted++;
 			const next = session.turns[index + 1];
 			if (next && next.at - turn.end < 60_000) resent++;
 		});
+		for (const skill of sessionSkills) skillUsageRaw[skill] = (skillUsageRaw[skill] ?? 0) + 1;
 	}
+
 	const spawns = turns.reduce((sum, turn) => sum + (turn.tools.spawn_agent ?? 0), 0);
 	const subagentFailures: Record<string, number> = {};
-	const toolErrors: Record<string, number> = {};
+	const toolUsageRaw: Record<string, number> = {};
+	const toolErrorsByName: Record<string, number> = {};
+	let toolErrorsTotal = 0;
 	const corrections = Object.fromEntries(Object.keys(CORRECTION_PATTERNS).map((name) => [name, 0]));
 	for (const turn of turns) {
 		for (const failure of turn.subagentFailures) subagentFailures[failure] = (subagentFailures[failure] ?? 0) + 1;
-		if (turn.toolErrors) toolErrors.total = (toolErrors.total ?? 0) + turn.toolErrors;
+		for (const [name, count] of Object.entries(turn.tools)) toolUsageRaw[name] = (toolUsageRaw[name] ?? 0) + count;
+		if (turn.toolErrors) toolErrorsTotal += turn.toolErrors;
+		for (const [name, count] of Object.entries(turn.toolErrorByName)) toolErrorsByName[name] = (toolErrorsByName[name] ?? 0) + count;
 		for (const [name, pattern] of Object.entries(CORRECTION_PATTERNS)) if (pattern.test(turn.text)) corrections[name]!++;
 	}
+
+	const toolUsage = sortDesc(toolUsageRaw);
+	const toolErrors: Record<string, number> = { total: toolErrorsTotal, ...sortDesc(toolErrorsByName) };
+	const skillUsage = sortDesc(skillUsageRaw);
+	const providers: Record<string, ProviderMetrics> = Object.fromEntries(
+		Object.entries(providerAccum)
+			.sort((a, b) => b[1].sessions - a[1].sessions)
+			.map(([name, acc]) => [
+				name,
+				{
+					sessions: acc.sessions,
+					turns: acc.turns,
+					costUsd: Math.round(acc.cost),
+					compactions: acc.compactions,
+					warmCacheMissRate: acc.warm ? Math.round((100 * acc.missed) / acc.warm) / 100 : 0,
+				},
+			]),
+	);
+
+	const unusedTools = fixedPrompt ? fixedPrompt.registeredTools.filter((name) => !toolUsageRaw[name]).sort() : undefined;
+	const unusedAutoSkills = fixedPrompt ? fixedPrompt.autoSkills.filter((name) => !skillUsageRaw[name]).sort() : undefined;
 	const durations = turns.map((turn) => (turn.end - turn.at) / 1000);
 	return {
 		since: new Date(since).toISOString(),
@@ -199,10 +348,24 @@ export function computeMetrics(sessions: Session[], failures: { errors: number; 
 		subagents: { spawns, spawnsPerHundredTurns: turns.length ? Math.round((1000 * spawns) / turns.length) / 10 : 0, failures: subagentFailures },
 		turnSeconds: { median: Math.round(quantile(durations, 0.5)), p90: Math.round(quantile(durations, 0.9)), overTenMinutes: durations.filter((value) => value > 600).length },
 		corrections,
+		toolUsage,
 		toolErrors,
+		...(unusedTools === undefined ? {} : { unusedTools }),
+		skillUsage,
+		...(unusedAutoSkills === undefined ? {} : { unusedAutoSkills }),
+		providers,
 		longSessions: sessions.filter((session) => session.turns.length > 100).length,
 		maxCompactions: Math.max(0, ...sessions.map((session) => session.compactions)),
-		...(fixedPromptChars === undefined ? {} : { fixedPromptChars }),
+		...(fixedPrompt === undefined ? {} : {
+			fixedPromptChars: fixedPrompt.totalChars,
+			fixedPrompt: {
+				totalChars: fixedPrompt.totalChars,
+				sectionsChars: fixedPrompt.sectionsChars,
+				toolSchemaChars: fixedPrompt.toolSchemaChars,
+				registeredTools: fixedPrompt.registeredTools.length,
+				autoSkills: fixedPrompt.autoSkills.length,
+			},
+		}),
 	};
 }
 

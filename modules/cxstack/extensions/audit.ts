@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { batches, computeMetrics, digest, parseSession, providerFailures, type Session } from "../lib/audit.js";
+import { batches, computeMetrics, digest, extractFixedPrompt, extractFixedPromptFromMessage, parseSession, providerFailures, type FixedPromptStats, type Session } from "../lib/audit.js";
 
 const cxstackRoot = fileURLToPath(new URL("../", import.meta.url)).replace(/\/$/, "");
 const packageRoot = fileURLToPath(new URL("../../../", import.meta.url)).replace(/\/$/, "");
@@ -21,11 +21,9 @@ const latestAudit = (audits: string) => {
 	}
 };
 
-const fixedPromptChars = (ctx: ExtensionContext) => {
+const fixedPromptFromBranch = (ctx: ExtensionContext): FixedPromptStats | undefined => {
 	const system = ctx.sessionManager.getBranch().find((entry: any) => entry.type === "message" && entry.message?.role === "system") as any;
-	if (!system) return undefined;
-	const sections = Object.values(system.message.sections ?? {}).filter((value) => typeof value === "string") as string[];
-	return sections.reduce((sum, value) => sum + value.length, 0) + JSON.stringify(system.message.toolsAdded ?? []).length;
+	return system ? extractFixedPromptFromMessage(system.message) : undefined;
 };
 
 export function runAudit(ctx: ExtensionContext, days: number | undefined, paths: Paths, now = Date.now()) {
@@ -34,18 +32,25 @@ export function runAudit(ctx: ExtensionContext, days: number | undefined, paths:
 	if (previous) {
 		try { previousUntil = Date.parse(JSON.parse(readFileSync(join(previous, "metrics.json"), "utf8")).until); } catch { /* unreadable previous audit */ }
 	}
-	const since = days !== undefined ? now - days * DAY : previousUntil ?? now - 30 * DAY;
+	const since = days !== undefined ? now - days * DAY : previousUntil ?? now - 7 * DAY;
 	const current = ctx.sessionManager.getSessionFile();
-	const files = readdirSync(paths.sessions).flatMap((dir) => {
-		try { return readdirSync(join(paths.sessions, dir)).filter((name) => name.endsWith(".jsonl")).map((name) => join(paths.sessions, dir, name)); }
-		catch { return []; }
-	}).filter((file) => file !== current && statSync(file).mtimeMs >= since).sort();
+	const filesWithMtime = readdirSync(paths.sessions).flatMap((dir) => {
+		try {
+			return readdirSync(join(paths.sessions, dir))
+				.filter((name) => name.endsWith(".jsonl"))
+				.map((name) => {
+					const file = join(paths.sessions, dir, name);
+					return { file, mtimeMs: statSync(file).mtimeMs };
+				});
+		} catch { return []; }
+	}).filter(({ file, mtimeMs }) => file !== current && mtimeMs >= since).sort((a, b) => a.file.localeCompare(b.file));
 
 	const seen = new Set<string>();
 	const seenErrors = new Set<string>();
 	const sessions: Session[] = [];
 	const failures = { errors: 0, hangs: 0 };
-	for (const file of files) {
+	let latestFixedPrompt: { mtimeMs: number; stats: FixedPromptStats } | undefined;
+	for (const { file, mtimeMs } of filesWithMtime) {
 		const lines = readFileSync(file, "utf8").split("\n");
 		const session = parseSession(lines, since, seen);
 		if (!session) continue;
@@ -53,9 +58,14 @@ export function runAudit(ctx: ExtensionContext, days: number | undefined, paths:
 		const found = providerFailures(lines, since, seenErrors);
 		failures.errors += found.errors;
 		failures.hangs += found.hangs;
+		if (!latestFixedPrompt || mtimeMs > latestFixedPrompt.mtimeMs) {
+			const stats = extractFixedPrompt(lines);
+			if (stats) latestFixedPrompt = { mtimeMs, stats };
+		}
 	}
 	sessions.sort((a, b) => a.turns[0]!.at - b.turns[0]!.at);
-	const metrics = computeMetrics(sessions, failures, since, now, fixedPromptChars(ctx));
+	const fixedPrompt = fixedPromptFromBranch(ctx) ?? latestFixedPrompt?.stats;
+	const metrics = computeMetrics(sessions, failures, since, now, fixedPrompt);
 	const dir = join(paths.audits, new Date(now).toISOString().replace(/[:.]/g, "-"));
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(join(dir, "metrics.json"), `${JSON.stringify(metrics, null, 2)}\n`);

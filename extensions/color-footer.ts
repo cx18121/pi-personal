@@ -207,6 +207,16 @@ export default function (pi: ExtensionAPI) {
 
 		ctx.ui.setFooter((tui, theme, footerData) => {
 			requestRender = () => tui.requestRender();
+			let cachedContextKey: string | undefined;
+			let cachedContext: ReturnType<typeof ctx.getContextUsage>;
+			const readContextUsage = () => {
+				const key = `${ctx.sessionManager.getSessionId()}|${ctx.sessionManager.getLeafId() ?? ""}|${ctx.model?.provider ?? ""}/${ctx.model?.id ?? ""}|${ctx.model?.contextWindow ?? ""}`;
+				if (key !== cachedContextKey) {
+					cachedContextKey = key;
+					cachedContext = ctx.getContextUsage();
+				}
+				return cachedContext;
+			};
 			const unsubscribe = footerData.onBranchChange(() => {
 				void refreshRepoStats(ctx.cwd);
 			});
@@ -239,7 +249,7 @@ export default function (pi: ExtensionAPI) {
 					const statuses = footerData.getExtensionStatuses();
 					const autonomy = statuses.get("autonomy");
 					const fastMode = statuses.get("fast-mode");
-					const context = ctx.getContextUsage();
+					const context = readContextUsage();
 					const contextPercent = context?.percent;
 					const roundedContext = contextPercent === null || contextPercent === undefined
 						? undefined

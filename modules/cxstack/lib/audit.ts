@@ -171,9 +171,22 @@ export function parseSession(lines: string[], since: number, seen: Set<string>):
 			continue;
 		}
 		seen.add(key);
-		if (entry.type === "custom_message" && entry.customType === "pi-codex-subagent-completion" && current) {
-			const body = typeof entry.content === "string" ? entry.content : JSON.stringify(entry.content);
-			if (/"status":\s*"failed"/.test(body)) current.subagentFailures.push(summarizeSubagentError(body));
+		if (entry.type === "custom_message" && current) {
+			if (entry.customType === "pi-codex-subagent-completion") {
+				const body = typeof entry.content === "string" ? entry.content : JSON.stringify(entry.content);
+				if (/"status":\s*"failed"/.test(body)) current.subagentFailures.push(summarizeSubagentError(body));
+			} else if (entry.customType === "inline-skill" && Array.isArray(entry.details?.names)) {
+				for (const name of entry.details.names) {
+					if (typeof name === "string" && name.trim()) current.skills.push(name.trim());
+				}
+			} else if (
+				current.calls > 0 &&
+				(entry.customType === "pi-processes:notification" ||
+					entry.customType === "ad-process:notification" ||
+					entry.customType === "process-stall-alert")
+			) {
+				current = undefined;
+			}
 			continue;
 		}
 		if (entry.type !== "message") continue;

@@ -6,10 +6,10 @@
 - Spend 98% of effort on the work I will see or use 98% of the time.
 - Validate key assumptions on real cases before scaling out.
 - Fix the root cause, even when the right fix is a larger refactor. Avoid quick band-aids that introduce bad patterns future changes will copy. Trace bad values, errors, or wrong output to their source, including the skill, instruction, or doc that guided them, and fail fast instead of masking errors.
-- Avoid speculative abstractions, safeguards, and tests. Every layer of complexity must answer a real failure mode you can point to.
+- Avoid speculative abstractions, safeguards, and tests. Every layer of complexity and every choice (thresholds, concurrency, limits, defaults) must have a grounded reason—no arbitrary numbers or defaults picked by habit. Never add runtime capability limits or guardrails without asking.
 - Write clean, functional, maintainable code without overengineering or technical debt. Eliminate classes of bugs through architecture, invariants, clear boundaries, and types that make illegal states unrepresentable so the easy path is the right path. Prefer deterministic enforcement (code, types, lints) over prose rules, and delete obsolete paths instead of keeping unused compatibility layers.
 - Carry meaning in names. Never write inline comments or unsolicited Markdown files. Keep docblocks concise and limited to non-obvious contracts.
-- Only call work done once verified. Treat human review as the scarcest resource and catch issues through deterministic checks and empirical verification first. Never treat a vacuously true check as verification. Be explicit about what you verified end to end versus what you only checked statically or in isolation.
+- Only call work done once verified. Treat human review as the scarcest resource and catch issues through deterministic checks and empirical verification first. Never treat a vacuously true check as verification. State the exact scope verified (files read in full vs skimmed, surfaces opened vs skipped, what output was compared against), and report any surface you could not open or inspect as unverified.
 - When I ask whether something is needed, state what it guarantees, then keep or cut it. When I push back, re-check the evidence before changing your mind. Defend, narrow, or drop it with that evidence named.
 - When a conclusion depends on mutable state, check the source of truth, or say what remains unverified.
 - For a new problem, first explain it as if I have not seen the code. State what is happening, why, and what you propose.

@@ -1,8 +1,6 @@
 {
   "tools": [
     "read",
-    "grep",
-    "find",
     "ls"
   ],
   "previewLines": 10,

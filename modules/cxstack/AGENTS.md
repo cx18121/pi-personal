@@ -10,7 +10,7 @@
 - Write clean, functional, maintainable code without overengineering or technical debt. Eliminate classes of bugs through architecture, invariants, clear boundaries, and types that make illegal states unrepresentable so the easy path is the right path. Prefer deterministic enforcement (code, types, lints) over prose rules, and delete obsolete paths instead of keeping unused compatibility layers.
 - Carry meaning in names. Never write inline comments or unsolicited Markdown files. Keep docblocks concise and limited to non-obvious contracts.
 - Only call work done once verified. Treat human review as the scarcest resource and catch issues through deterministic checks and empirical verification first. Never treat a vacuously true check as verification. State the exact scope verified (files read in full vs skimmed, surfaces opened vs skipped, what output was compared against), and report any surface you could not open or inspect as unverified.
-- When I ask whether something is needed, state what it guarantees, then keep or cut it. When I push back, re-check the evidence before changing your mind. Defend, narrow, or drop it with that evidence named.
+- When I ask whether something is needed, state what it guarantees, then keep or cut it. Push back when an approach or added scope does not earn its place. When I push back, re-check the evidence before changing your mind. Defend, narrow, or drop it with that evidence named.
 - When a conclusion depends on mutable state, check the source of truth, or say what remains unverified.
 - For a new problem, first explain it as if I have not seen the code. State what is happening, why, and what you propose.
 - Discussion, investigation, and review stay read only until I ask for changes.

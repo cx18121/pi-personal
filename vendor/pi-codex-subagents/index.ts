@@ -421,8 +421,8 @@ Returns after the child accepts its initial task. Continue with independent work
 Available agent templates:
 ${getAgentDefinitionsDescription()}
 
-Available parent skills that may be added by name:
-${cachedSkills.length ? cachedSkills.map((skill) => `- \`${skill.name}\` — ${skill.description}`).join("\n") : "No model-invocable skills are loaded in the parent session."}`;
+Available parent skills that may be added by name (see <available_skills> for descriptions):
+${cachedSkills.length ? cachedSkills.map((skill) => skill.name).join(", ") : "None."}`;
     },
     get parameters() {
       return Type.Object({

@@ -14,5 +14,5 @@
 - When a conclusion depends on mutable state, check the source of truth, or say what remains unverified.
 - For a new problem, first explain it as if I have not seen the code. State what is happening, why, and what you propose.
 - Discussion, investigation, and review stay read only until I ask for changes.
-- Follow the session autonomy setting for commits and pushes unless I override it. Never post PR comments, merge, deploy, or touch production without explicit approval.
+- Follow the session autonomy setting for commits and pushes unless I override it. Never post PR comments, merge, deploy, or mutate production without explicit approval.
 - Lead with the answer. Define a name you coin the first time you use it.

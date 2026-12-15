@@ -18,6 +18,10 @@
     "../../Projects/personal/herdr-personal/pi-herdr-worktree-jump",
     "npm:@monotykamary/pi-math",
     "npm:pi-agent-browser-native",
-    "https://github.com/earendil-works/pi-claude-code"
+    "https://github.com/earendil-works/pi-claude-code",
+    "npm:pi-autoresearch@2.4.0",
+    "git:github.com/tmustier/pi-queue-steer@v0.2.3",
+    "npm:@howaboua/pi-codex-imagegen@0.0.20",
+    "npm:@howaboua/pi-codex-provider@0.1.3"
   ]
 }

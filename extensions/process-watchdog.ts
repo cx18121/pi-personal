@@ -1,12 +1,12 @@
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 
-const DEFAULT_SILENCE_THRESHOLDS_MS = [4 * 60_000, 10 * 60_000];
+const DEFAULT_SILENCE_THRESHOLDS_MS = [15 * 60_000];
 const DEFAULT_CHECK_INTERVAL_MS = 30_000;
-const STALL_HINT_THRESHOLD_MS = 3 * 60_000;
+const STALL_HINT_THRESHOLD_MS = 10 * 60_000;
 
 const LONG_LIVED_COMMAND_RE =
-	/\b(tail\s+-[a-zA-Z]*f|logs?\s+(?:-f|--follow)|--watch\b|\bwatch\b|vite\b|next\s+dev|nuxt\s+dev|storybook\b|nodemon\b|http\.server|artisan\s+serve|port-forward\b|kubectl\s+proxy)\b/i;
+	/\b(tail\s+-[a-zA-Z]*f|logs?\s+(?:-f|--follow)|--watch\b|\bwatch\b|vite\b|next\s+dev|nuxt\s+dev|(?:npm|bun)\s+run\s+dev\b|pnpm\s+(?:run\s+)?dev\b|yarn\s+dev\b|storybook\b|nodemon\b|http\.server|artisan\s+serve|port-forward\b|kubectl\s+proxy)\b/i;
 
 export interface ProcessSnapshot {
 	id: string;
@@ -81,37 +81,14 @@ export default function registerProcessWatchdog(pi: ExtensionAPI, options: Watch
 	const tracked = new Map<string, TrackedProcess>();
 	const pendingOnSuccessByName = new Map<string, string | undefined>();
 	let ticker: ReturnType<typeof setInterval> | undefined;
+	let agentBusy = false;
+	let uiPromptDepth = 0;
 
 	const stopTicker = () => {
 		if (ticker !== undefined) {
 			clearInterval(ticker);
 			ticker = undefined;
 		}
-	};
-
-	const checkStalls = () => {
-		const now = nowFn();
-		for (const item of tracked.values()) {
-			if (!item.watchStall) continue;
-			const baseThreshold = thresholds[item.alertsSent];
-			if (baseThreshold === undefined) continue;
-			const nextThreshold = baseThreshold * item.backoffMultiplier;
-			const silentMs = now - item.lastOutputAt;
-			if (silentMs < nextThreshold) continue;
-			item.alertsSent += 1;
-			pi.sendMessage({
-				customType: "process-stall-alert",
-				content: formatStallAlert(item, now),
-				display: true,
-				details: {
-					id: item.id,
-					name: item.name,
-					runningMs: now - item.startTime,
-					silentMs,
-				},
-			}, { deliverAs: "followUp", triggerTurn: true });
-		}
-		if (tracked.size === 0) stopTicker();
 	};
 
 	const ensureTicker = () => {
@@ -143,12 +120,15 @@ export default function registerProcessWatchdog(pi: ExtensionAPI, options: Watch
 	};
 
 	const hydrateRunning = () => {
+		let replied = false;
 		let list: ProcessSnapshot[] = [];
 		pi.events.emit("processes:request:list", {
 			reply: (result: ProcessSnapshot[]) => {
+				replied = true;
 				if (Array.isArray(result)) list = result;
 			},
 		});
+		if (!replied) return;
 		const liveIds = new Set<string>();
 		for (const item of list) {
 			if (item?.status === "running") {
@@ -160,6 +140,37 @@ export default function registerProcessWatchdog(pi: ExtensionAPI, options: Watch
 			if (!liveIds.has(id)) tracked.delete(id);
 		}
 		if (tracked.size === 0) stopTicker();
+	};
+
+	const checkStalls = () => {
+		if (agentBusy || uiPromptDepth > 0) return;
+		hydrateRunning();
+		if (tracked.size === 0) {
+			stopTicker();
+			return;
+		}
+		const now = nowFn();
+		for (const item of tracked.values()) {
+			if (!item.watchStall) continue;
+			const baseThreshold = thresholds[item.alertsSent];
+			if (baseThreshold === undefined) continue;
+			const nextThreshold = baseThreshold * item.backoffMultiplier;
+			const silentMs = now - item.lastOutputAt;
+			if (silentMs < nextThreshold) continue;
+			item.alertsSent += 1;
+			pi.sendMessage({
+				customType: "process-stall-alert",
+				content: formatStallAlert(item, now),
+				display: true,
+				details: {
+					id: item.id,
+					name: item.name,
+					runningMs: now - item.startTime,
+					silentMs,
+				},
+			}, { deliverAs: "followUp", triggerTurn: true });
+			return;
+		}
 	};
 
 	pi.events.on("processes:started", (info: unknown) => {
@@ -235,12 +246,38 @@ export default function registerProcessWatchdog(pi: ExtensionAPI, options: Watch
 		return new Text(theme.fg("warning", `⚠ ${name} silent for ${silent} — waking agent to check if wedged`), 0, 0);
 	});
 
+	pi.on("before_agent_start", () => {
+		agentBusy = true;
+	});
+
+	pi.on("agent_start", () => {
+		agentBusy = true;
+	});
+
+	pi.on("agent_settled", (event) => {
+		agentBusy = false;
+		if (!(event as { aborted?: boolean }).aborted) checkStalls();
+	});
+
+	pi.on("ui_prompt_start", () => {
+		uiPromptDepth += 1;
+	});
+
+	pi.on("ui_prompt_end", () => {
+		uiPromptDepth = Math.max(0, uiPromptDepth - 1);
+		if (uiPromptDepth === 0) checkStalls();
+	});
+
 	pi.on("session_start", () => {
+		agentBusy = false;
+		uiPromptDepth = 0;
 		hydrateRunning();
 	});
 
 	pi.on("session_shutdown", () => {
 		stopTicker();
+		agentBusy = false;
+		uiPromptDepth = 0;
 		tracked.clear();
 		pendingOnSuccessByName.clear();
 	});

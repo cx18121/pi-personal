@@ -1,23 +1,13 @@
 {
-  "defaultProvider": "anthropic",
-  "defaultModel": "claude-opus-5-5",
   "outputPad": 1,
   "editorPaddingX": 1,
-  "packages": [
+  "packagesAppend": [
     {
       "source": "../../Projects/personal/pi-personal",
       "extensions": [
         "-extensions/core-mcp.ts"
       ]
     },
-    "npm:@juicesharp/rpiv-todo",
-    "npm:pi-web-access",
-    "npm:@narumitw/pi-goal",
-    "npm:@ff-labs/pi-fff",
-    "npm:@tmustier/pi-usage-extension",
-    "npm:@juicesharp/rpiv-ask-user-question",
-    "npm:@aliou/pi-processes",
-    "npm:@ogulcancelik/pi-session-recall",
-    "../../Projects/personal/herdr-personal/pi-herdr-worktree-jump"
+    "npm:@juicesharp/rpiv-ask-user-question"
   ]
 }

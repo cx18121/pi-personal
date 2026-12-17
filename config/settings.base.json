@@ -1,4 +1,6 @@
 {
+  "defaultProvider": "anthropic",
+  "defaultModel": "claude-opus-5-5",
   "theme": "dark",
   "defaultTools": ["-grep", "-find", "+tool_search"],
   "defaultThinkingLevel": "medium",
@@ -50,5 +52,15 @@
   "tuiMode": "regular",
   "fullscreenScrollbar": "auto",
   "quietStartup": true,
-  "collapseChangelog": true
+  "collapseChangelog": true,
+  "packages": [
+    "npm:@juicesharp/rpiv-todo",
+    "npm:pi-web-access",
+    "npm:@narumitw/pi-goal",
+    "npm:@ff-labs/pi-fff",
+    "npm:@tmustier/pi-usage-extension",
+    "npm:@aliou/pi-processes",
+    "npm:@ogulcancelik/pi-session-recall",
+    "../../Projects/personal/herdr-personal/pi-herdr-worktree-jump"
+  ]
 }

@@ -64,7 +64,7 @@ mise run check -- macos
 
 Use `linux` on a Linux development host.
 
-`config/settings.base.json` contains shared preferences. The platform files contain complete package lists and first-install defaults. `scripts/settings.mjs` merges them with the optional machine-local overlay at `~/.config/pi/settings.local.json` and writes `~/.pi/agent/settings.json` atomically. After installation, that native settings file owns model defaults, thinking defaults, scoped models, and `cxModels`. Bootstrap preserves those fields, Pi's changelog state, and unknown runtime settings. The setup check validates installation-owned settings rather than demanding that your model choices match the initial seeds.
+`config/settings.base.json` contains shared preferences, first-install defaults, and shared packages. The platform files contain OS-specific settings and `packagesAppend` entries. `scripts/settings.mjs` merges them with the optional machine-local overlay at `~/.config/pi/settings.local.json` and writes `~/.pi/agent/settings.json` atomically. After installation, that native settings file owns model defaults, thinking defaults, scoped models, and `cxModels`. Bootstrap preserves those fields, Pi's changelog state, and unknown runtime settings. The setup check validates installation-owned settings rather than demanding that your model choices match the initial seeds.
 
 See [Model configuration](config/README.md) for the single place to configure helper models, per-feature overrides, fallbacks, and temporary provider exclusions.
 

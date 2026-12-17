@@ -1,20 +1,10 @@
 {
-  "defaultProvider": "anthropic",
-  "defaultModel": "claude-opus-5-5",
   "outputPad": 0,
   "editorPaddingX": 0,
-  "packages": [
+  "packagesAppend": [
     "npm:@injaneity/pi-computer-use",
     "../../Projects/personal/pi-personal",
-    "npm:@juicesharp/rpiv-todo",
-    "npm:pi-web-access",
-    "npm:@narumitw/pi-goal",
-    "npm:@ff-labs/pi-fff",
-    "npm:@tmustier/pi-usage-extension",
     "../../Projects/personal/rpiv-mono/packages/rpiv-ask-user-question",
-    "npm:@aliou/pi-processes",
-    "npm:@ogulcancelik/pi-session-recall",
-    "../../Projects/personal/herdr-personal/pi-herdr-worktree-jump",
     "npm:@monotykamary/pi-math",
     "npm:pi-agent-browser-native",
     "https://github.com/earendil-works/pi-claude-code",

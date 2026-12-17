@@ -4,10 +4,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-// Remove these patches when the upstream releases correct their manifests.
+// Remove this patch when the upstream release corrects its manifest.
 const patches = [
   ["@juicesharp/rpiv-todo", "typebox"],
-  ["pi-slopchop", "@earendil-works/pi-tui"],
 ];
 const modules = path.join(os.homedir(), ".pi/agent/npm/node_modules");
 for (const [name, dependency] of patches) {

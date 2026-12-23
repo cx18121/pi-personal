@@ -8,7 +8,8 @@
 - Inspect the actual failing input, state, and owner code before proposing a fix—never patch from a hypothesis.
 - Fix the actual cause rather than masking symptoms, and fail fast. Prefer the smallest change that cleanly solves it.
 - Avoid speculative abstractions, safeguards, and tests. Ground every choice (thresholds, limits, concurrency, defaults) in a real reason.
-- Prefer deterministic enforcement (types that make illegal states unrepresentable, invariants, lints) over runtime workarounds or prose rules, and delete obsolete paths instead of keeping unused compatibility layers.
+- Prefer deterministic enforcement (types that make illegal states unrepresentable, invariants, lints) over runtime workarounds or prose rules.
+- Subtract before you add: sequence removal before construction—delete dead weight and redundant layers first, build on the simpler base, and leave a smaller surface than you found.
 - Carry meaning in names. Never write inline comments or unsolicited Markdown files; keep docblocks concise and limited to non-obvious contracts.
 
 ## Verification
